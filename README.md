@@ -1,18 +1,23 @@
 # ArticleShop · Python
 
-Навчальний проєкт. Починаємо з одного контейнера з Python 3.12. Код FastAPI додаватимемо безпосередньо в процесі навчання.
+Навчальний репозиторій бекендів ArticleShop на Python. Поточна реалізація FastAPI розташована в `fastapi-api/`. Для майбутніх реалізацій передбачено окремі теки `flask-api/` і `django-api/`.
 
-## Запуск
+## Запуск FastAPI
 
-Виконай із кореня репозиторію:
+Із кореня репозиторію виконай:
 
 ```powershell
+Set-Location fastapi-api
 docker compose up --build -d
-docker compose exec api python --version
 ```
 
-`Dockerfile` задає середовище Python. `compose.yaml` запускає контейнер і підключає поточну теку до `/app`, тому створені на хості файли одразу доступні в контейнері.
+API доступне за адресою http://127.0.0.1:8000, документація — http://127.0.0.1:8000/docs. Налаштування PostgreSQL беруться з локального файлу `fastapi-api/.env`.
 
-Поки ми пишемо перший застосунок, контейнер залишається запущеним завдяки `sleep infinity`. Порт `8000` підготовлено для майбутнього HTTP-сервера.
+## Міграції FastAPI
 
-Щоб зупинити контейнер, виконай `docker compose down`.
+Виконуй команди з теки `fastapi-api`. Локальне середовище Python для FastAPI розташоване в fastapi-api/.venv.
+
+```powershell
+.\.venv\Scripts\python.exe -m alembic current
+.\.venv\Scripts\python.exe -m alembic upgrade head
+```

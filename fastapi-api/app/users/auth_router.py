@@ -1,0 +1,24 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+
+from app.db import CurrentSession
+from app.users.schemas import AuthResponse, RegisterRequest
+from app.users.service import UsernameTakenError, register_user
+from app.users.tokens import create_access_token
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+@router.post("/register", response_model=AuthResponse)
+def register(request: RegisterRequest, session: CurrentSession) -> AuthResponse:
+    try:
+        user_id = register_user(session, request)
+    except UsernameTakenError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Username is already taken",
+        ) from error
+
+    return AuthResponse(accessToken=create_access_token(user_id))
