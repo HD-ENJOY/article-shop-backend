@@ -26,3 +26,26 @@ class AuthResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     accessToken: str
+
+
+class LoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    user_name: str = Field(alias="username", min_length=1, max_length=50)
+    password: SecretStr = Field(min_length=1)
+
+
+class ProfileResponse(BaseModel):
+    id: int
+    userName: str
+    firstName: str | None
+    lastName: str | None
+    role: int
+    amount: float
+
+
+class UpdateProfileRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    first_name: PersonName | None = Field(default=None, alias="firstName")
+    last_name: PersonName | None = Field(default=None, alias="lastName")
