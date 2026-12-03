@@ -28,19 +28,19 @@ def _profile_response(user: User) -> ProfileResponse:
 
 
 @router.get("/me", response_model=ProfileResponse)
-def get_me(user: CurrentUser) -> ProfileResponse:
+async def get_me(user: CurrentUser) -> ProfileResponse:
     return _profile_response(user)
 
 
 @router.patch("/me", response_model=ProfileResponse)
-def update_me(request: UpdateProfileRequest, user: CurrentUser, session: CurrentSession) -> ProfileResponse:
+async def update_me(request: UpdateProfileRequest, user: CurrentUser, session: CurrentSession) -> ProfileResponse:
     changes = request.model_dump(exclude_unset=True)
 
     if changes:
         for field, value in changes.items():
             setattr(user, field, value)
 
-        session.commit()
-        session.refresh(user)
+        await session.commit()
+        await session.refresh(user)
 
     return _profile_response(user)

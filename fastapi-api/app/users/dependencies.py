@@ -12,7 +12,7 @@ from app.users.tokens import read_access_token_user_id
 bearer = HTTPBearer(bearerFormat="JWT")
 
 
-def get_current_user(
+async def get_current_user(
         credentials: Annotated[HTTPAuthorizationCredentials, Depends(bearer)],
         session: CurrentSession
 ) -> User:
@@ -25,7 +25,7 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         ) from error
 
-    user = session.scalar(
+    user = await session.scalar(
         select(User).where(
             User.id == user_id,
             User.is_deleted.is_(False),

@@ -1,11 +1,10 @@
-from sqlalchemy import URL, create_engine
-from sqlalchemy.orm import DeclarativeBase, Session
-
+from collections.abc import AsyncIterator
 from typing import Annotated
 
 from fastapi import Depends
-
-from collections.abc import Iterator
+from sqlalchemy import URL
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.orm import DeclarativeBase
 
 from app.settings import Settings
 
@@ -27,12 +26,13 @@ def get_database_url() -> URL:
     )
 
 
-engine = create_engine(get_database_url())
+engine = create_async_engine(get_database_url())
+session_factory = async_sessionmaker(engine, expire_on_commit=False)
 
 
-def get_db() -> Iterator[Session]:
-    with Session(engine) as session:
+async def get_db() -> AsyncIterator[AsyncSession]:
+    async with session_factory() as session:
         yield session
 
 
-CurrentSession = Annotated[Session, Depends(get_db)]
+CurrentSession = Annotated[AsyncSession, Depends(get_db)]

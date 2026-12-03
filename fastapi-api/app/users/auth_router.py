@@ -12,9 +12,9 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 @router.post("/register", response_model=AuthResponse)
-def register(request: RegisterRequest, session: CurrentSession) -> AuthResponse:
+async def register(request: RegisterRequest, session: CurrentSession) -> AuthResponse:
     try:
-        user_id = register_user(session, request)
+        user_id = await register_user(session, request)
     except UsernameTakenError as error:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -25,8 +25,8 @@ def register(request: RegisterRequest, session: CurrentSession) -> AuthResponse:
 
 
 @router.post("/login", response_model=AuthResponse)
-def login(request: LoginRequest, session: CurrentSession) -> AuthResponse:
-    user_id = authenticate_user(session, request)
+async def login(request: LoginRequest, session: CurrentSession) -> AuthResponse:
+    user_id = await authenticate_user(session, request)
 
     if user_id is None:
         raise HTTPException(
