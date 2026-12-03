@@ -5,3 +5,4 @@ class Role(StrEnum):
     USER = "User"
     WRITER = "Writer"
     APPROVER = "Approver"
+    ADMIN = "Admin"
