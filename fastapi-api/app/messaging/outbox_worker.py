@@ -11,6 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.db import session_factory, engine
 from app.messaging.models import OutboxEvent
+from app.settings import RabbitMQSettings
 
 
 async def publish_next_event(exchange: AbstractExchange) -> bool:
@@ -53,12 +54,12 @@ async def publish_next_event(exchange: AbstractExchange) -> bool:
     return True
 
 
-async def run_connection() -> None:
+async def run_connection(settings: RabbitMQSettings) -> None:
     connection = await aio_pika.connect(
-        host=os.environ["RABBITMQ_HOST"],
-        port=int(os.environ["RABBITMQ_PORT"]),
-        login=os.environ["RABBITMQ_USER"],
-        password=os.environ["RABBITMQ_PASSWORD"],
+        host=settings.rabbitmq_host,
+        port=settings.rabbitmq_port,
+        login=settings.rabbitmq_user,
+        password=settings.rabbitmq_password.get_secret_value(),
         timeout=5
     )
 
@@ -81,10 +82,11 @@ async def run_connection() -> None:
 
 
 async def main() -> None:
+    settings = RabbitMQSettings()
     try:
         while True:
             try:
-                await run_connection()
+                await run_connection(settings)
             except (
                     AMQPException,
                     ChannelInvalidStateError,
