@@ -43,3 +43,35 @@ async def list_moderation_articles(
     )
     articles = (await session.scalars(statement)).all()
     return [AdminArticleResponse.model_validate(article) for article in articles]
+
+
+@router.put(
+    "/{article_id}/approval",
+    response_model=AdminArticleResponse,
+    dependencies=[Depends(require_moderator)],
+)
+async def approve_article(
+        article_id: int,
+        session: CurrentSession
+) -> AdminArticleResponse:
+    statement = (
+        select(Article)
+        .where(
+            Article.id == article_id,
+            Article.is_deleted.is_(False)
+        )
+        .with_for_update()
+    )
+    article = await session.scalar(statement)
+
+    if article is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Article not found"
+        )
+
+    if article.status == ArticleStatus.DRAFT:
+        article.status = ArticleStatus.APPROVED
+
+    await session.commit()
+    return AdminArticleResponse.model_validate(article)

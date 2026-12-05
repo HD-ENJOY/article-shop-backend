@@ -49,3 +49,17 @@ class UpdateProfileRequest(BaseModel):
 
     first_name: PersonName | None = Field(default=None, alias="firstName")
     last_name: PersonName | None = Field(default=None, alias="lastName")
+
+
+class UpdateUserRoleRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: Role
+
+
+class AdminUserResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    user_name: str = Field(serialization_alias="userName")
+    role: Role
