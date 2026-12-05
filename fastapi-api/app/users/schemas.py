@@ -63,3 +63,9 @@ class AdminUserResponse(BaseModel):
     id: int
     user_name: str = Field(serialization_alias="userName")
     role: Role
+
+
+class ChangePasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    new_password: SecretStr = Field(alias="newPassword", min_length=8, max_length=100)

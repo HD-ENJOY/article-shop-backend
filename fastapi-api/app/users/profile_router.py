@@ -1,9 +1,14 @@
+import asyncio
+
 from fastapi import APIRouter
+from starlette import status
+from starlette.responses import Response
 
 from app.db import CurrentSession
 from app.users.dependencies import CurrentUser
+from app.users.passwords import hash_password
 from app.users.roles import Role
-from app.users.schemas import ProfileResponse
+from app.users.schemas import ProfileResponse, ChangePasswordRequest
 from app.users.models import User
 from app.users.schemas import ProfileResponse, UpdateProfileRequest
 
@@ -45,3 +50,22 @@ async def update_me(request: UpdateProfileRequest, user: CurrentUser, session: C
         await session.refresh(user)
 
     return _profile_response(user)
+
+
+@router.put(
+    "/me/password",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+)
+async def change_password(
+        data: ChangePasswordRequest,
+        user: CurrentUser,
+        session: CurrentSession,
+) -> Response:
+    new_hash = await asyncio.to_thread(hash_password, data.new_password.get_secret_value())
+
+    user.password_hash = new_hash
+
+    await session.commit()
+
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
