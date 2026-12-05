@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, status, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import InvalidTokenError
 from sqlalchemy import select
@@ -42,3 +42,28 @@ async def get_current_user(
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+optional_bearer = HTTPBearer(
+    bearerFormat="JWT",
+    scheme_name=bearer.scheme_name,
+    auto_error=False,
+)
+
+
+async def get_optional_user(
+        request: Request,
+        credentials: Annotated[
+            HTTPAuthorizationCredentials | None,
+            Depends(optional_bearer)
+        ],
+        session: CurrentSession
+) -> User | None:
+    if credentials is None:
+        if "authorization" in request.headers:
+            raise bearer.make_not_authenticated_error()
+        return None
+
+    return await get_current_user(credentials, session)
+
+
+OptionalCurrentUser = Annotated[User | None, Depends(get_optional_user)]

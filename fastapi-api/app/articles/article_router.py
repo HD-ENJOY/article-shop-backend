@@ -1,9 +1,13 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from sqlalchemy import select, delete, func, or_
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status, Query
+from redis.asyncio import Redis
+from sqlalchemy import select, delete, func, or_, literal
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
+from app.articles.cache import get_like_counts, invalidate_like_count
 from app.articles.models import Article, ArticleLike
 from app.articles.schemas import (
     ArticleResponse,
@@ -12,7 +16,7 @@ from app.articles.schemas import (
 )
 from app.articles.status import ArticleStatus
 from app.db import CurrentSession
-from app.users.dependencies import CurrentUser
+from app.users.dependencies import CurrentUser, OptionalCurrentUser
 from app.users.models import User
 from app.users.roles import Role
 
@@ -70,6 +74,62 @@ async def _article_response_for_viewer(
         likes=likes,
         liked_by_me=liked_by_me,
     )
+
+
+@router.get(
+    "",
+    response_model=list[ArticleResponse],
+    openapi_extra={"security": [{}]},
+)
+async def list_articles(
+        session: CurrentSession,
+        user: OptionalCurrentUser,
+        request: Request,
+        limit: Annotated[int, Query(ge=1, le=100)] = 20,
+        offset: Annotated[int, Query(ge=0)] = 0
+) -> list[ArticleResponse]:
+    if user is None:
+        liked_by_me = literal(False)
+    else:
+        liked_by_me = (
+            select(ArticleLike.article_id)
+            .where(
+                ArticleLike.article_id == Article.id,
+                ArticleLike.user_id == user.id,
+            )
+            .correlate(Article)
+            .exists()
+        )
+
+    statement = (
+        select(Article, liked_by_me)
+        .options(joinedload(Article.author))
+        .where(
+            Article.status == ArticleStatus.APPROVED,
+            Article.is_deleted.is_(False),
+        )
+        .order_by(Article.published_at.desc(), Article.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+
+    rows = (await session.execute(statement)).all()
+
+    counts = await get_like_counts(
+        session,
+        request.app.state.redis_client,
+        [article.id for article, _ in rows]
+    )
+
+    return [
+        _article_response(
+            article,
+            article.author,
+            likes=counts[article.id],
+            liked_by_me=viewer_liked,
+        )
+        for article, viewer_liked in rows
+    ]
 
 
 @router.get(
@@ -209,6 +269,7 @@ async def _set_article_like(
         article_id: int,
         user: User,
         *,
+        redis_client: Redis,
         liked: bool,
 ) -> ArticleResponse:
     article = await _get_active_article_for_update(session, article_id)
@@ -236,6 +297,10 @@ async def _set_article_like(
     result = await _article_response_for_viewer(session, article, author, user.id)
 
     await session.commit()
+
+
+    await invalidate_like_count(redis_client, article_id)
+
     return result
 
 
@@ -244,8 +309,9 @@ async def like_article(
         article_id: int,
         user: CurrentUser,
         session: CurrentSession,
+        request: Request,
 ) -> ArticleResponse:
-    return await _set_article_like(session, article_id, user, liked=True)
+    return await _set_article_like(session, article_id, user, redis_client=request.app.state.redis_client, liked=True)
 
 
 @router.delete("/{article_id}/like", response_model=ArticleResponse)
@@ -253,5 +319,6 @@ async def unlike_article(
         article_id: int,
         user: CurrentUser,
         session: CurrentSession,
+        request: Request,
 ) -> ArticleResponse:
-    return await _set_article_like(session, article_id, user, liked=False)
+    return await _set_article_like(session, article_id, user, redis_client=request.app.state.redis_client, liked=False)
