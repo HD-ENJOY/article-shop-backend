@@ -8,6 +8,8 @@ import app.articles.models
 import app.users.models
 from app.db import Base, get_database_url
 
+import app.messaging.models
+
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config

@@ -8,3 +8,5 @@ pwdlib[argon2]
 PyJWT
 starlette
 pydantic
+aio-pika
+aiormq

@@ -1,3 +1,6 @@
+from datetime import datetime
+from uuid import UUID
+
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
@@ -6,6 +9,7 @@ from starlette import status
 from app.articles.models import Article
 from app.articles.status import ArticleStatus
 from app.db import CurrentSession
+from app.messaging.models import OutboxEvent, ArticleApprovalNotice
 from app.users.dependencies import CurrentUser
 from app.users.roles import Role
 
@@ -26,6 +30,14 @@ class AdminArticleResponse(BaseModel):
     price: float
     author_id: int = Field(serialization_alias="authorId")
     status: ArticleStatus
+
+
+class ApprovalNoticeResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    event_id: UUID = Field(serialization_alias="eventId")
+    article_id: int = Field(serialization_alias="articleId")
+    recorded_at: datetime = Field(serialization_alias="recordedAt")
 
 
 @router.get(
@@ -71,7 +83,36 @@ async def approve_article(
         )
 
     if article.status == ArticleStatus.DRAFT:
-        article.status = ArticleStatus.APPROVED
+        approved_status = ArticleStatus.APPROVED
+        article.status = approved_status
+        session.add(OutboxEvent(
+            event_type="article.approved",
+            payload={
+                "articleId": article.id,
+                "status": approved_status.value,
+            }
+        ))
 
     await session.commit()
     return AdminArticleResponse.model_validate(article)
+
+
+@router.get(
+    "/approval-notices",
+    response_model=list[ApprovalNoticeResponse],
+    dependencies=[Depends(require_moderator)],
+)
+async def list_approval_notices(
+        session: CurrentSession
+) -> list[ApprovalNoticeResponse]:
+    statement = (
+        select(ArticleApprovalNotice)
+        .order_by(
+            ArticleApprovalNotice.recorded_at.desc(),
+            ArticleApprovalNotice.event_id.desc(),
+        )
+        .limit(5)
+    )
+
+    notices = await session.scalars(statement)
+    return [ApprovalNoticeResponse.model_validate(notice) for notice in notices]
