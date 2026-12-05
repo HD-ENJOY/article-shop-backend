@@ -1,16 +1,24 @@
+import asyncio
 from datetime import datetime
+from time import monotonic
+from typing import Annotated, AsyncIterator
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Depends
+from fastapi.security import HTTPAuthorizationCredentials
+from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, ConfigDict, Field
+from redis import RedisError
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
 
 from app.articles.models import Article
 from app.articles.status import ArticleStatus
-from app.db import CurrentSession
+from app.db import CurrentSession, get_db
 from app.messaging.models import OutboxEvent, ArticleApprovalNotice
-from app.users.dependencies import CurrentUser
+from app.messaging.redis_client import create_redis_client, APPROVAL_NOTICES_CHANNEL
+from app.users.dependencies import CurrentUser, bearer, get_current_user
 from app.users.roles import Role
 
 router = APIRouter(prefix="/admin/articles", tags=["admin articles"])
@@ -19,6 +27,14 @@ router = APIRouter(prefix="/admin/articles", tags=["admin articles"])
 async def require_moderator(user: CurrentUser) -> None:
     if user.role not in [Role.APPROVER, Role.ADMIN]:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
+
+
+async def require_stream_moderator(
+        credentials: Annotated[HTTPAuthorizationCredentials, Depends(bearer)],
+        session: Annotated[AsyncSession, Depends(get_db, scope="function")]
+) -> None:
+    user = await get_current_user(credentials, session)
+    await require_moderator(user)
 
 
 class AdminArticleResponse(BaseModel):
@@ -116,3 +132,33 @@ async def list_approval_notices(
 
     notices = await session.scalars(statement)
     return [ApprovalNoticeResponse.model_validate(notice) for notice in notices]
+
+
+@router.get(
+    "/approval-notices/stream",
+    response_class=EventSourceResponse,
+    dependencies=[Depends(require_stream_moderator)],
+)
+async def stream_approval_notices() -> AsyncIterator[ServerSentEvent]:
+    try:
+        async with create_redis_client() as redis_client:
+            async with redis_client.pubsub() as subscription:
+                async with asyncio.timeout(3):
+                    await subscription.subscribe(APPROVAL_NOTICES_CHANNEL)
+                    await subscription.get_message(timeout=None)
+
+                yield ServerSentEvent(event="ready", data={})
+
+                deadline = monotonic() + 60
+                while (remaining := deadline - monotonic()) > 0:
+                    message = await subscription.get_message(
+                        ignore_subscribe_messages=True,
+                        timeout=remaining,
+                    )
+                    if message is not None:
+                        yield ServerSentEvent(
+                            event="approval_notice",
+                            raw_data=message["data"],
+                        )
+    except (RedisError, TimeoutError):
+        yield ServerSentEvent(event="unavailable", data={})
