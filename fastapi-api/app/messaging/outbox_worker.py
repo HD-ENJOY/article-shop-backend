@@ -1,26 +1,27 @@
 import asyncio
-import json
-import os
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 
-import aio_pika
-from aio_pika.abc import AbstractExchange
-from aiormq import AMQPException, ChannelInvalidStateError
+from amqp.exceptions import AMQPError, MessageNacked
+from kombu.exceptions import OperationalError
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.db import session_factory, engine
+from app.db import engine, session_factory
+from app.messaging.celery_app import APPROVAL_TASK_NAME, celery_app
 from app.messaging.models import OutboxEvent
-from app.settings import RabbitMQSettings
 
 
-async def publish_next_event(exchange: AbstractExchange) -> bool:
+async def publish_next_event() -> bool:
     async with session_factory.begin() as session:
         statement = (
             select(OutboxEvent)
-            .where(OutboxEvent.published_at.is_(None))
+            .where(
+                OutboxEvent.published_at.is_(None),
+                OutboxEvent.event_type == "article.approved",
+            )
             .order_by(OutboxEvent.created_at, OutboxEvent.id)
             .limit(1)
+            # A second publisher can take another row while this one is locked.
             .with_for_update(skip_locked=True)
         )
         event = await session.scalar(statement)
@@ -29,71 +30,38 @@ async def publish_next_event(exchange: AbstractExchange) -> bool:
             return False
 
         event_id = str(event.id)
-        body = json.dumps({
+        payload = {
             "eventId": event_id,
             "eventType": event.event_type,
             "data": event.payload,
-        }).encode("utf-8")
+        }
 
-        message = aio_pika.Message(
-            body=body,
-            content_type="application/json",
-            delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
-            message_id=event_id
+        # send_task uses blocking broker I/O, so run it outside the event loop.
+        await asyncio.to_thread(
+            celery_app.send_task,
+            APPROVAL_TASK_NAME,
+            kwargs={"payload": payload},
+            task_id=event_id,
+            # The outbox loop retries publication after a broker error.
+            retry=False,
+            mandatory=True,
+            timeout=5,
+            confirm_timeout=5,
         )
 
-        async with asyncio.timeout(5):
-            await exchange.publish(
-                message,
-                routing_key=event.event_type,
-                mandatory=True,
-            )
-
+        # A failed publish rolls back the transaction and leaves the row pending.
         event.published_at = datetime.now(UTC)
 
     return True
 
 
-async def run_connection(settings: RabbitMQSettings) -> None:
-    connection = await aio_pika.connect(
-        host=settings.rabbitmq_host,
-        port=settings.rabbitmq_port,
-        login=settings.rabbitmq_user,
-        password=settings.rabbitmq_password.get_secret_value(),
-        timeout=5
-    )
-
-    async with connection:
-        channel = await connection.channel(
-            publisher_confirms=True,
-            on_return_raises=True,
-        )
-        exchange = await channel.declare_exchange(
-            "article.events",
-            aio_pika.ExchangeType.DIRECT,
-            durable=True,
-        )
-        queue = await channel.declare_queue("article.events", durable=True)
-        await queue.bind(exchange, routing_key="article.approved")
-
-        while True:
-            if not await publish_next_event(exchange):
-                await asyncio.sleep(1)
-
-
 async def main() -> None:
-    settings = RabbitMQSettings()
     try:
         while True:
             try:
-                await run_connection(settings)
-            except (
-                    AMQPException,
-                    ChannelInvalidStateError,
-                    OSError,
-                    TimeoutError,
-                    SQLAlchemyError,
-            ) as error:
+                if not await publish_next_event():
+                    await asyncio.sleep(1)
+            except (AMQPError, MessageNacked, OperationalError, OSError, SQLAlchemyError) as error:
                 print(f"Retrying in 5 seconds: {type(error).__name__}", flush=True)
                 await asyncio.sleep(5)
     finally:

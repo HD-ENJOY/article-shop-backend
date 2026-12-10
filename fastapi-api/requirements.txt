@@ -11,3 +11,4 @@ pydantic
 aio-pika
 aiormq
 redis
+celery>=5.6,<5.7

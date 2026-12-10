@@ -69,10 +69,35 @@ services:
       rabbitmq:
         condition: service_healthy
 
-  approval-consumer:
+  celery-worker:
     build: .
     init: true
     restart: unless-stopped
+    environment: *backend_environment
+    command:
+      - python
+      - -m
+      - celery
+      - -A
+      - app.messaging.celery_app:celery_app
+      - worker
+      - --loglevel=INFO
+      - --concurrency=1
+    volumes:
+      - .:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  approval-consumer:
+    # Only needed to drain messages published before the Celery integration.
+    profiles: ["legacy-approvals"]
+    build: .
+    init: true
     environment: *backend_environment
     command: [ "python", "-m", "app.messaging.approval_consumer" ]
     volumes:
