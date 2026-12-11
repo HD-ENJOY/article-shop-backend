@@ -1,4 +1,4 @@
-name: article-shop-python
+name: article-shop-fast-api-backend
 
 services:
   api:

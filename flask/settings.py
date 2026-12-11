@@ -1,0 +1,33 @@
+from pathlib import Path
+
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy import URL
+
+
+ENV_FILE = Path(__file__).resolve().with_name(".env")
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=ENV_FILE,
+        env_file_encoding="utf-8",
+    )
+
+    app_name: str = Field(default="Article Shop", min_length=1)
+    postgres_user: str = Field(min_length=1)
+    postgres_db: str = Field(min_length=1)
+    postgres_host: str = Field(min_length=1)
+    postgres_port: int = Field(ge=1, le=65535)
+    postgres_password: SecretStr = Field(min_length=1)
+
+    @property
+    def database_url(self) -> URL:
+        return URL.create(
+            drivername="postgresql+psycopg",
+            username=self.postgres_user,
+            password=self.postgres_password.get_secret_value(),
+            host=self.postgres_host,
+            port=self.postgres_port,
+            database=self.postgres_db,
+        )

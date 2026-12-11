@@ -1,0 +1,6 @@
+Flask
+SQLAlchemy
+alembic
+pydantic
+pydantic-settings
+psycopg[binary]
