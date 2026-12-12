@@ -1,15 +1,31 @@
+from flask import Flask
+from flask_smorest import Api
+
 from db import init_db
 from settings import Settings
-
-from flask import Flask
+from users.auth_routes import auth_bp
 
 
 def create_app() -> Flask:
     settings = Settings()
     app = Flask(__name__)
-    app.config["APP_NAME"] = settings.app_name
+
+    app.config.update(
+        APP_NAME=settings.app_name,
+        API_TITLE=settings.app_name,
+        API_VERSION="v1",
+        OPENAPI_URL_PREFIX="/",
+        OPENAPI_JSON_PATH="openapi.json",
+        OPENAPI_SWAGGER_UI_PATH="/docs",
+        OPENAPI_SWAGGER_UI_URL="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/",
+        OPENAPI_VERSION="3.0.3",
+        JWT_SECRET_KEY=settings.jwt_secret_key,
+    )
 
     init_db(app, settings.database_url)
+
+    api = Api(app)
+    api.register_blueprint(auth_bp)
 
     @app.get("/health")
     def health() -> dict[str, str]:

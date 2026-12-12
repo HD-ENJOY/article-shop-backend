@@ -4,7 +4,6 @@ from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
-
 ENV_FILE = Path(__file__).resolve().with_name(".env")
 
 
@@ -20,6 +19,8 @@ class Settings(BaseSettings):
     postgres_host: str = Field(min_length=1)
     postgres_port: int = Field(ge=1, le=65535)
     postgres_password: SecretStr = Field(min_length=1)
+
+    jwt_secret_key: SecretStr = Field(min_length=32)
 
     @property
     def database_url(self) -> URL:

@@ -4,3 +4,7 @@ alembic
 pydantic
 pydantic-settings
 psycopg[binary]
+pwdlib[argon2]
+PyJWT
+flask-smorest
+marshmallow
