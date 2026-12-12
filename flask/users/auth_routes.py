@@ -6,7 +6,8 @@ from sqlalchemy.exc import IntegrityError
 from db import get_session
 from models import User
 from users.passwords import hash_password
-from users.schemas import RegisterRequestSchema, AuthResponseSchema
+from users.schemas import RegisterRequestSchema, AuthResponseSchema, LoginRequestSchema
+from users.service import authenticate_user
 from users.tokens import create_access_token
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
@@ -21,7 +22,7 @@ def register(data: dict[str, str]) -> dict[str, str] | tuple[Response, int]:
 
     try:
         with session.begin():
-            user = User(user_name=data["username"], password_hash=password_hash)
+            user = User(user_name=data["user_name"], password_hash=password_hash)
             session.add(user)
 
             session.flush()
@@ -34,5 +35,19 @@ def register(data: dict[str, str]) -> dict[str, str] | tuple[Response, int]:
             return jsonify(detail="Username is already taken"), 409
 
         raise
+
+    return {"access_token": token}
+
+
+@auth_bp.post("/login")
+@auth_bp.arguments(LoginRequestSchema, location="json")
+@auth_bp.response(200, AuthResponseSchema)
+def login(data: dict[str, str]) -> dict[str, str] | tuple[Response, int]:
+    user_id = authenticate_user(get_session(), data["user_name"], data["password"])
+
+    if user_id is None:
+        return jsonify(detail="Incorrect username or password"), 401
+
+    token = create_access_token(user_id, current_app.config["JWT_SECRET_KEY"])
 
     return {"access_token": token}
