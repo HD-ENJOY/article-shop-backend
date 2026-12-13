@@ -1,3 +1,5 @@
+from importlib.metadata import requires
+
 from marshmallow import Schema, fields, validate
 
 
@@ -34,3 +36,12 @@ class LoginRequestSchema(Schema):
         load_only=True,
         validate=validate.Length(min=8),
     )
+
+
+class ProfileResponseSchema(Schema):
+    id = fields.Integer(required=True)
+    user_name = fields.String(data_key="userName", required=True)
+    first_name = fields.String(data_key="firstName", required=True, allow_none=True)
+    last_name = fields.String(data_key="lastName", required=True)
+    role = fields.Integer(required=True)
+    amount = fields.Float(required=True)

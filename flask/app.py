@@ -4,6 +4,7 @@ from flask_smorest import Api
 from db import init_db
 from settings import Settings
 from users.auth_routes import auth_bp
+from users.profile_routes import users_bp
 
 
 def create_app() -> Flask:
@@ -25,7 +26,14 @@ def create_app() -> Flask:
     init_db(app, settings.database_url)
 
     api = Api(app)
+
+    api.spec.components.security_schema(
+        "bearerAuth",
+        {"type": "http", "scheme": "bearer", "bearerFormat": "JWT"},
+    )
+
     api.register_blueprint(auth_bp)
+    api.register_blueprint(users_bp)
 
     @app.get("/health")
     def health() -> dict[str, str]:
