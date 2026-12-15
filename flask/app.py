@@ -27,7 +27,7 @@ def create_app() -> Flask:
 
     api = Api(app)
 
-    api.spec.components.security_schema(
+    api.spec.components.security_scheme(
         "bearerAuth",
         {"type": "http", "scheme": "bearer", "bearerFormat": "JWT"},
     )

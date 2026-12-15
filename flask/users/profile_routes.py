@@ -6,8 +6,7 @@ from sqlalchemy import select
 
 from db import get_session
 from models import User
-from users.roles import ROLE_NUMBERS
-from users.schemas import ProfileResponseSchema
+from users.schemas import ProfileResponseSchema, UpdateProfileRequestSchema
 from users.tokens import read_access_token_user_id
 
 users_bp = Blueprint("users", __name__, url_prefix="/users")
@@ -48,13 +47,23 @@ def load_current_user() -> ResponseReturnValue | None:
 @users_bp.get("/me")
 @users_bp.doc(security=[{"bearerAuth": []}])
 @users_bp.response(200, ProfileResponseSchema)
-def get_me() -> dict[str, object]:
+def get_me() -> User:
+    return g.current_user
+
+
+@users_bp.patch("/me")
+@users_bp.doc(security=[{"bearerAuth": []}])
+@users_bp.arguments(UpdateProfileRequestSchema, location="json")
+@users_bp.response(200, ProfileResponseSchema)
+def update_me(changes: dict[str, str | None]) -> User:
     user: User = g.current_user
-    return {
-        "id": user.id,
-        "user_name": user.user_name,
-        "first_name": user.first_name,
-        "last_name": user.last_name,
-        "role": ROLE_NUMBERS[user.role],
-        "amount": user.amount,
-    }
+    session = get_session()
+
+    if changes:
+        for field, value in changes.items():
+            setattr(user, field, value)
+
+        session.commit()
+        session.refresh(user)
+
+    return user
