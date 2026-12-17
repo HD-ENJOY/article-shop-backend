@@ -7,7 +7,7 @@ from marshmallow import (
     validate,
     validates_schema,
 )
-from models import Permission, User
+from models import Permission, Role, User
 
 from users.permissions import get_effective_permissions
 from users.roles import ROLE_NUMBERS
@@ -63,16 +63,20 @@ class ProfileResponseSchema(Schema):
             "type": "array",
             "items": {
                 "type": "string",
-                "enum": [permission.value for permission in Permission]
-            }
-        }
+                "enum": [permission.value for permission in Permission],
+            },
+        },
     )
 
     @staticmethod
     def get_role(user: User) -> int:
         return ROLE_NUMBERS[user.role]
 
-    
+    @staticmethod
+    def get_permissions(user: User) -> list[str]:
+        return sorted(
+            permission.value for permission in get_effective_permissions(user)
+        )
 
 
 class UpdateProfileRequestSchema(Schema):
@@ -134,3 +138,71 @@ class ChangePasswordRequestSchema(Schema):
                 "New password must differ from the current password.",
                 field_name="new_password",
             )
+
+
+class UserPermissionsResponseSchema(Schema):
+    user_id = fields.Integer(required=True, data_key="userId")
+    role = fields.Enum(Role, required=True, by_value=True)
+    role_permissions = fields.List(
+        fields.Enum(
+            Permission,
+            by_value=True,
+        ),
+        required=True,
+        data_key="rolePermissions",
+    )
+    allowed_permissions = fields.List(
+        fields.Enum(
+            Permission,
+            by_value=True,
+        ),
+        data_key="allowedPermissions",
+        required=True,
+    )
+    denied_permissions = fields.List(
+        fields.Enum(
+            Permission,
+            by_value=True,
+        ),
+        data_key="deniedPermissions",
+        required=True,
+    )
+    effective_permissions = fields.List(
+        fields.Enum(
+            Permission,
+            by_value=True,
+        ),
+        required=True,
+        data_key="effectivePermissions",
+    )
+
+
+class AdminUserResponseSchema(Schema):
+    id = fields.Integer(required=True)
+    user_name = fields.String(data_key="userName", required=True)
+    role = fields.Enum(Role, required=True, by_value=True)
+
+
+class ListUsersQuerySchema(Schema):
+    q = fields.String(
+        allow_none=True, load_default=None, validate=validate.Length(min=1, max=50)
+    )
+    limit = fields.Integer(load_default=20, validate=validate.Range(min=1, max=100))
+    offset = fields.Integer(load_default=0, validate=validate.Range(min=0))
+
+
+class UpdateUserRoleRequestSchema(Schema):
+    class Meta:
+        unknown = RAISE
+
+    role = fields.Enum(Role, required=True, by_value=True)
+
+
+class PermissionsResponseSchema(Schema):
+    permissions = fields.List(
+        fields.Enum(
+            Permission,
+            by_value=True,
+        ),
+        required=True,
+    )

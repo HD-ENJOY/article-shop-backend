@@ -1,10 +1,11 @@
-from flask import Flask
-from flask_smorest import Api
-
 from db import init_db
+from flask_smorest import Api
 from settings import Settings
+from users.admin_routes import admin_bp
 from users.auth_routes import auth_bp
 from users.profile_routes import users_bp
+
+from flask import Flask
 
 
 def create_app() -> Flask:
@@ -34,6 +35,7 @@ def create_app() -> Flask:
 
     api.register_blueprint(auth_bp)
     api.register_blueprint(users_bp)
+    api.register_blueprint(admin_bp)
 
     @app.get("/health")
     def health() -> dict[str, str]:
