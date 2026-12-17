@@ -26,7 +26,11 @@ def register(data: dict[str, str]) -> dict[str, str] | tuple[Response, int]:
             session.add(user)
 
             session.flush()
-            token = create_access_token(user.id, current_app.config["JWT_SECRET_KEY"])
+            token = create_access_token(
+                user_id=user.id,
+                secret_key=current_app.config["JWT_SECRET_KEY"],
+                token_version=user.token_version,
+            )
     except IntegrityError as error:
         if (
                 isinstance(error.orig, UniqueViolation)
@@ -43,11 +47,15 @@ def register(data: dict[str, str]) -> dict[str, str] | tuple[Response, int]:
 @auth_bp.arguments(LoginRequestSchema, location="json")
 @auth_bp.response(200, AuthResponseSchema)
 def login(data: dict[str, str]) -> dict[str, str] | tuple[Response, int]:
-    user_id = authenticate_user(get_session(), data["user_name"], data["password"])
+    user = authenticate_user(get_session(), data["user_name"], data["password"])
 
-    if user_id is None:
+    if user is None:
         return jsonify(detail="Incorrect username or password"), 401
 
-    token = create_access_token(user_id, current_app.config["JWT_SECRET_KEY"])
+    token = create_access_token(
+        user_id=user.id,
+        secret_key=current_app.config["JWT_SECRET_KEY"],
+        token_version=user.token_version,
+    )
 
     return {"access_token": token}

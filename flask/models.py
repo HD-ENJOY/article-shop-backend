@@ -1,6 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
-from enum import StrEnum
+from enum import StrEnum, unique
 
 import sqlalchemy as sa
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -15,6 +15,31 @@ class Role(StrEnum):
     WRITER = "Writer"
     APPROVER = "Approver"
     ADMIN = "Admin"
+
+
+@unique
+class Permission(StrEnum):
+    # Articles
+    READ_ARTICLES = "READ_ARTICLES"
+    CREATE_ARTICLES = "CREATE_ARTICLES"
+    EDIT_OWN_ARTICLES = "EDIT_OWN_ARTICLES"
+    DELETE_OWN_ARTICLES = "DELETE_OWN_ARTICLES"
+    LIKE_ARTICLES = "LIKE_ARTICLES"
+
+    # Moderation
+    MODERATE_ARTICLES = "MODERATE_ARTICLES"
+    APPROVE_ARTICLES = "APPROVE_ARTICLES"
+
+    # Administration
+    VIEW_USERS = "VIEW_USERS"
+    MANAGE_ROLES = "MANAGE_ROLES"
+    MANAGE_PERMISSIONS = "MANAGE_PERMISSIONS"
+
+
+@unique
+class PermissionEffect(StrEnum):
+    ALLOW = "ALLOW"
+    DENY = "DENY"
 
 
 class ArticleStatus(StrEnum):
@@ -32,7 +57,8 @@ class User(Base):
     first_name: Mapped[str | None] = mapped_column(sa.String(100))
     last_name: Mapped[str | None] = mapped_column(sa.String(100))
     amount: Mapped[Decimal] = mapped_column(
-        sa.Numeric(12, 2), server_default=sa.text("0")
+        sa.Numeric(12, 2),
+        server_default=sa.text("0"),
     )
     role: Mapped[Role] = mapped_column(
         sa.Enum(
@@ -44,8 +70,63 @@ class User(Base):
     )
     is_deleted: Mapped[bool] = mapped_column(server_default=sa.false())
 
+    token_version: Mapped[int] = mapped_column(sa.Integer, server_default=sa.text("0"))
+
     articles: Mapped[list["Article"]] = relationship(
-        back_populates="author", lazy="raise", passive_deletes="all"
+        back_populates="author",
+        lazy="raise",
+        passive_deletes="all",
+    )
+
+    permission_overrides: Mapped[list["UserPermission"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        lazy="raise",
+    )
+
+
+class UserPermission(Base):
+    __tablename__ = "user_permissions"
+
+    __table_args__ = (
+        sa.UniqueConstraint(
+            "user_id",
+            "permission",
+            name="uq_user_permissions_user_id_permission",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(
+        sa.Identity(),
+        primary_key=True,
+    )
+
+    user_id: Mapped[int] = mapped_column(
+        sa.ForeignKey("users.id", ondelete="CASCADE"),
+    )
+
+    permission: Mapped[Permission] = mapped_column(
+        sa.Enum(
+            Permission,
+            name="permission",
+            values_callable=lambda permissions: [
+                permission.value for permission in permissions
+            ],
+        ),
+    )
+
+    effect: Mapped[PermissionEffect] = mapped_column(
+        sa.Enum(
+            PermissionEffect,
+            name="permission_effect",
+            values_callable=lambda effects: [effect.value for effect in effects],
+        ),
+    )
+
+    user: Mapped[User] = relationship(
+        back_populates="permission_overrides",
+        lazy="raise",
     )
 
 
@@ -68,10 +149,11 @@ class Article(Base):
         server_default=sa.text("'draft'::article_status"),
     )
     published_at: Mapped[datetime] = mapped_column(
-        sa.DateTime(timezone=True), server_default=sa.func.now()
+        sa.DateTime(timezone=True),
+        server_default=sa.func.now(),
     )
     author_id: Mapped[int] = mapped_column(
-        sa.ForeignKey("users.id", ondelete="RESTRICT")
+        sa.ForeignKey("users.id", ondelete="RESTRICT"),
     )
     is_deleted: Mapped[bool] = mapped_column(server_default=sa.false())
 

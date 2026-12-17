@@ -1,6 +1,15 @@
-from marshmallow import Schema, fields, validate, pre_load, RAISE
+from marshmallow import (
+    RAISE,
+    Schema,
+    ValidationError,
+    fields,
+    pre_load,
+    validate,
+    validates_schema,
+)
+from models import Permission, User
 
-from models import User
+from users.permissions import get_effective_permissions
 from users.roles import ROLE_NUMBERS
 
 
@@ -47,9 +56,23 @@ class ProfileResponseSchema(Schema):
     role = fields.Method("get_role", metadata={"type": "integer"})
     amount = fields.Float(required=True)
 
+    permissions = fields.Method(
+        "get_permissions",
+        dump_only=True,
+        metadata={
+            "type": "array",
+            "items": {
+                "type": "string",
+                "enum": [permission.value for permission in Permission]
+            }
+        }
+    )
+
     @staticmethod
     def get_role(user: User) -> int:
         return ROLE_NUMBERS[user.role]
+
+    
 
 
 class UpdateProfileRequestSchema(Schema):
@@ -84,3 +107,30 @@ class UpdateProfileRequestSchema(Schema):
                 cleaned_data[field] = value.strip()
 
         return cleaned_data
+
+
+class ChangePasswordRequestSchema(Schema):
+    class Meta:
+        unknown = RAISE
+
+    current_password = fields.String(
+        data_key="currentPassword",
+        required=True,
+        load_only=True,
+        validate=validate.Length(min=1),
+    )
+
+    new_password = fields.String(
+        data_key="newPassword",
+        required=True,
+        load_only=True,
+        validate=validate.Length(min=8, max=100),
+    )
+
+    @validates_schema
+    def validate_passwords(self, data, **kwargs):
+        if data["current_password"] == data["new_password"]:
+            raise ValidationError(
+                "New password must differ from the current password.",
+                field_name="new_password",
+            )
