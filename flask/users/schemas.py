@@ -206,3 +206,46 @@ class PermissionsResponseSchema(Schema):
         ),
         required=True,
     )
+
+
+class UpdateUserPermissionsRequestSchema(Schema):
+    class Meta:
+        unknown = RAISE
+
+    allowed_permissions = fields.List(
+        fields.Enum(
+            Permission,
+            by_value=True,
+        ),
+        required=True,
+        data_key="allowedPermissions",
+    )
+
+    denied_permissions = fields.List(
+        fields.Enum(
+            Permission,
+            by_value=True,
+        ),
+        required=True,
+        data_key="deniedPermissions",
+    )
+
+    @validates_schema
+    def validate_permissions(self, data, **kwargs):
+        allowed = data["allowed_permissions"]
+        denied = data["denied_permissions"]
+
+        field_name = None
+        if len(allowed) != len(set(allowed)):
+            field_name = "allowed_permissions"
+        elif len(denied) != len(set(denied)):
+            field_name = "denied_permissions"
+
+        if field_name:
+            raise ValidationError(
+                "Permissions should not have duplicates",
+                field_name=field_name,
+            )
+
+        if set(allowed) & set(denied):
+            raise ValidationError("Permissions should exist only in allowed or denied")

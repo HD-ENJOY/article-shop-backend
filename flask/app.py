@@ -1,3 +1,5 @@
+from app_logging import init_logging
+from article_routes import articles_bp
 from db import init_db
 from flask_smorest import Api
 from settings import Settings
@@ -11,6 +13,7 @@ from flask import Flask
 def create_app() -> Flask:
     settings = Settings()
     app = Flask(__name__)
+    init_logging(app)
 
     app.config.update(
         APP_NAME=settings.app_name,
@@ -36,6 +39,7 @@ def create_app() -> Flask:
     api.register_blueprint(auth_bp)
     api.register_blueprint(users_bp)
     api.register_blueprint(admin_bp)
+    api.register_blueprint(articles_bp)
 
     @app.get("/health")
     def health() -> dict[str, str]:

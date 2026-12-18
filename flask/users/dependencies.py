@@ -53,6 +53,9 @@ def load_current_user() -> ResponseReturnValue | None:
         )
 
     g.current_user = user
+    g.actor_id = user.id
+    g.token_version = token_version
+
     return None
 
 

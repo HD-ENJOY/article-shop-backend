@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Callable
 
 from db import get_session
@@ -15,6 +16,7 @@ from users.schemas import (
     UpdateProfileRequestSchema,
 )
 
+logger = logging.getLogger(__name__)
 users_bp = Blueprint("users", __name__, url_prefix="/users")
 
 users_bp.before_request(load_current_user)
@@ -44,6 +46,7 @@ def update_me(changes: dict[str, str | None]) -> User:
             setattr(user, field, value)
 
         session.commit()
+        logger.info("profile_updated")
         session.refresh(user)
 
     return user
@@ -89,5 +92,6 @@ def change_password(data: dict[str, str]) -> ResponseReturnValue:
         return jsonify(detail="Account state changed. Please sign in again."), 409
 
     session.commit()
+    logger.info("password_changed")
 
     return "", 204

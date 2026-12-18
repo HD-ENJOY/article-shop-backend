@@ -34,14 +34,22 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
 }
 
 
-def get_effective_permissions(user: User) -> frozenset[Permission]:
-    permissions = set(ROLE_PERMISSIONS[user.role])
+def calculate_permissions(
+    role: Role, overrides: dict[Permission, PermissionEffect]
+) -> frozenset[Permission]:
+    permissions = set(ROLE_PERMISSIONS[role])
 
-    for override in user.permission_overrides:
-        match override.effect:
+    for permission, effect in overrides.items():
+        match effect:
             case PermissionEffect.ALLOW:
-                permissions.add(override.permission)
+                permissions.add(permission)
             case PermissionEffect.DENY:
-                permissions.discard(override.permission)
+                permissions.discard(permission)
 
     return frozenset(permissions)
+
+
+def get_effective_permissions(user: User) -> frozenset[Permission]:
+    return calculate_permissions(
+        user.role, {rule.permission: rule.effect for rule in user.permission_overrides}
+    )
