@@ -60,6 +60,7 @@ def init_logging(app: Flask) -> None:
             app.name: output,
             __name__: output,
             "users": output,
+            "articles": output,
             "article_routes": output,
             # Our access log omits the query string and replaces Werkzeug's.
             "werkzeug": {**output, "level": "WARNING"},

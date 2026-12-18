@@ -158,3 +158,14 @@ class Article(Base):
     is_deleted: Mapped[bool] = mapped_column(server_default=sa.false())
 
     author: Mapped[User] = relationship(back_populates="articles", lazy="raise")
+
+
+class ArticleLike(Base):
+    __tablename__ = "article_likes"
+
+    article_id: Mapped[int] = mapped_column(
+        sa.ForeignKey("articles.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[int] = mapped_column(
+        sa.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
+    )

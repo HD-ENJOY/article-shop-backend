@@ -8,3 +8,4 @@ pwdlib[argon2]
 PyJWT
 flask-smorest
 marshmallow
+redis

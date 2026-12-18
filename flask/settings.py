@@ -22,6 +22,8 @@ class Settings(BaseSettings):
 
     jwt_secret_key: SecretStr = Field(min_length=32)
 
+    redis_url: str | None = None
+
     @property
     def database_url(self) -> URL:
         return URL.create(

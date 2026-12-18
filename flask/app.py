@@ -1,7 +1,8 @@
 from app_logging import init_logging
-from article_routes import articles_bp
+from articles.article_routes import articles_bp, moderation_bp
 from db import init_db
 from flask_smorest import Api
+from redis_client import init_redis
 from settings import Settings
 from users.admin_routes import admin_bp
 from users.auth_routes import auth_bp
@@ -28,6 +29,7 @@ def create_app() -> Flask:
     )
 
     init_db(app, settings.database_url)
+    init_redis(app, settings.redis_url)
 
     api = Api(app)
 
@@ -40,6 +42,7 @@ def create_app() -> Flask:
     api.register_blueprint(users_bp)
     api.register_blueprint(admin_bp)
     api.register_blueprint(articles_bp)
+    api.register_blueprint(moderation_bp)
 
     @app.get("/health")
     def health() -> dict[str, str]:
