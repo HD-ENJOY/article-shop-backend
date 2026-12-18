@@ -1,8 +1,10 @@
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum, unique
+from uuid import UUID, uuid4
 
 import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -160,6 +162,26 @@ class Article(Base):
     author: Mapped[User] = relationship(back_populates="articles", lazy="raise")
 
 
+class OutboxEvent(Base):
+    __tablename__ = "outbox_event"
+    __table_args__ = (
+        sa.Index(
+            "ix_outbox_events_pending",
+            "created_at",
+            "id",
+            postgresql_where=sa.text("published_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid4)
+    event_type: Mapped[str] = mapped_column(sa.String(100))
+    payload: Mapped[dict[str, object]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), server_default=sa.func.now()
+    )
+    published_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+
+
 class ArticleLike(Base):
     __tablename__ = "article_likes"
 
@@ -168,4 +190,22 @@ class ArticleLike(Base):
     )
     user_id: Mapped[int] = mapped_column(
         sa.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+
+
+class ArticleApprovalNotice(Base):
+    __tablename__ = "article_approval_notices"
+
+    event_id: Mapped[UUID] = mapped_column(
+        sa.Uuid,
+        primary_key=True,
+    )
+
+    article_id: Mapped[int] = mapped_column(
+        sa.Integer,
+    )
+
+    recorded_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        server_default=sa.func.now(),
     )

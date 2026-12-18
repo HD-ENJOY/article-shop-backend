@@ -13,7 +13,7 @@ from marshmallow import (
     validate,
     validates_schema,
 )
-from models import Article, ArticleLike, ArticleStatus, Permission, User
+from models import Article, ArticleLike, ArticleStatus, OutboxEvent, Permission, User
 from redis_client import get_redis
 from sqlalchemy import func, literal, or_, select
 from sqlalchemy.orm import Session, joinedload
@@ -384,7 +384,14 @@ def approve_article(article_id: int) -> dict[str, object]:
     session = get_session()
     article = _get_active_article_for_update(session, article_id)
     changed = article.status == ArticleStatus.DRAFT
-    article.status = ArticleStatus.APPROVED
+    if changed:
+        article.status = ArticleStatus.APPROVED
+        session.add(
+            OutboxEvent(
+                event_type="article.approved",
+                payload={"articleId": article.id, "status": article.status.value},
+            )
+        )
     result = _moderation_response(article)
     session.commit()
     if changed:
