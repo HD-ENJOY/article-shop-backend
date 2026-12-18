@@ -2,6 +2,7 @@ from app_logging import init_logging
 from articles.article_routes import articles_bp, moderation_bp
 from db import init_db
 from flask_smorest import Api
+from messaging.notification_routes import notifications_bp
 from redis_client import init_redis
 from settings import Settings
 from users.admin_routes import admin_bp
@@ -43,6 +44,7 @@ def create_app() -> Flask:
     api.register_blueprint(admin_bp)
     api.register_blueprint(articles_bp)
     api.register_blueprint(moderation_bp)
+    api.register_blueprint(notifications_bp)
 
     @app.get("/health")
     def health() -> dict[str, str]:

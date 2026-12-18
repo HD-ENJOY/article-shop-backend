@@ -1,6 +1,7 @@
 from urllib.parse import quote
 
 from celery import Celery
+from celery.signals import worker_init
 from kombu.entity import Exchange, Queue
 from settings import RabbitMQSettings
 
@@ -29,6 +30,21 @@ approval_exchange = Exchange(
 
 APPROVAL_QUEUE = "article.approvals"
 APPROVAL_ROUTING_KEY = "article.approved"
+APPROVAL_DLX = "articles.dlx"
+APPROVAL_DLQ = "article.approvals.dlq"
+APPROVAL_DLQ_ROUTING_KEY = "article.approved.failed"
+
+approval_dead_letter_exchange = Exchange(
+    name=APPROVAL_DLX,
+    type="direct",
+    durable=True,
+)
+approval_dead_letter_queue = Queue(
+    name=APPROVAL_DLQ,
+    exchange=approval_dead_letter_exchange,
+    routing_key=APPROVAL_DLQ_ROUTING_KEY,
+    durable=True,
+)
 
 approval_queue = Queue(
     name=APPROVAL_QUEUE,
@@ -69,3 +85,11 @@ celery_app.conf.update(
 
     worker_prefetch_multiplier=1,
 )
+
+
+@worker_init.connect
+def declare_dead_letter_queue(**kwargs) -> None:
+    # Declare the destination without subscribing the worker to failed tasks.
+    with celery_app.connection_for_write() as connection:
+        with connection.channel() as channel:
+            approval_dead_letter_queue(channel).declare()
